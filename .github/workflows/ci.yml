@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master, develop]
+  pull_request:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: gmp, intl, mbstring, xml, curl, zip, sqlite3, pdo_sqlite
+          coverage: none
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist --optimize-autoloader
+
+      - name: Prepare environment file
+        run: |
+          cp .env.example .env
+          php artisan key:generate --no-interaction
+          php artisan babel:cle --no-interaction
+
+      - name: Verify Babel engine
+        run: php artisan babel:verifier
+
+      - name: Check code style with Laravel Pint
+        run: ./vendor/bin/pint --test
+
+      - name: Run test suite
+        run: php artisan test
