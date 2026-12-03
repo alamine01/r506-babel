@@ -2,6 +2,12 @@
 
 declare(strict_types=1);
 
+/**
+ * Contrôleur de la Porte réseau exposant le classement des pages populaires (`GET /api/v1/pages-populaires`, story B4).
+ * Agrège anonymement les votes et marque-pages sans exposer l'identité des membres.
+ * Point clé oral : exclut automatiquement toute page locale contenant un texte banni appliqué avant de trier par score décroissant.
+ */
+
 namespace App\Http\Controllers\PorteReseau;
 
 use App\Http\Controllers\Controller;
@@ -11,8 +17,15 @@ use App\Services\BabelService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
+/**
+ * Calcule et retourne les pages les mieux notées de la bibliothèque pour le réseau.
+ */
 class PagePopulaireReseauController extends Controller
 {
+    /**
+     * Liste jusqu'à `taille` (1..50) pages triées par score décroissant (`votes + marque-pages`).
+     * Choix technique : dédoublonne les pages issues de `votes` et `marque_pages`, puis filtre les contenus bannis avant le découpage final.
+     */
     public function lister(Request $request, BabelService $babelService): JsonResponse
     {
         $taille = $request->query('taille', 20);

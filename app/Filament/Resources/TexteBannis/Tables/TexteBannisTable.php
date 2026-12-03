@@ -2,6 +2,12 @@
 
 declare(strict_types=1);
 
+/**
+ * Tableau Filament des textes bannis avec actions d'arbitrage `Appliquer` et `Rejeter` (stories A6 et A7).
+ * Permet de filtrer les entrées par origine (`locale` vs `pair`) et par statut (`en_attente`, `applique`, `rejete`).
+ * Point clé oral : les textes importés d'un pair ne sont jamais appliqués automatiquement sans validation explicite de l'administrateur local.
+ */
+
 namespace App\Filament\Resources\TexteBannis\Tables;
 
 use App\Models\TexteBanni;
@@ -14,8 +20,14 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 
+/**
+ * Configure l'affichage et les actions de validation des textes bannis dans Filament.
+ */
 class TexteBannisTable
 {
+    /**
+     * Déclare les colonnes (dont empreinte SHA-256 copiable), filtres et actions d'arbitrage.
+     */
     public static function configure(Table $table): Table
     {
         return $table

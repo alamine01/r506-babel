@@ -2,6 +2,12 @@
 
 declare(strict_types=1);
 
+/**
+ * Contrôleur de la Porte application pour la recherche locale, la recherche fédérée sur tout le réseau et l'historique membre (stories V4-V6, V15, M8).
+ * Orchestre le lancement asynchrone des jobs `InterrogerPairRechercheJob`, le stockage en cache et le polling `GET /recherches-reseau/{identifiant}`.
+ * Point clé oral : la recherche réseau renvoie `HTTP 202 Accepted` immédiatement avec le nom du canal Reverb `recherche-reseau.{uuid}`, puis pousse les résultats au fil de l'eau.
+ */
+
 namespace App\Http\Controllers\App;
 
 use App\Events\RechercheReseauTerminee;
@@ -15,8 +21,14 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
 
+/**
+ * Gère les recherches locales, les recherches réseau temps réel et l'historique des recherches d'un membre.
+ */
 class RechercheAppController extends Controller
 {
+    /**
+     * Exécute une recherche locale (F3 + F2) et l'enregistre dans l'historique si un membre est authentifié (stories V4-V6, M8).
+     */
     public function chercher(Request $request, BabelService $babelService): JsonResponse
     {
         $mode = $request->input('mode');
@@ -104,6 +116,9 @@ class RechercheAppController extends Controller
         ]);
     }
 
+    /**
+     * Retourne l'historique paginé (`lot`, `taille`) des recherches locales et réseau du membre connecté.
+     */
     public function listerHistorique(Request $request): JsonResponse
     {
         $lot = $request->query('lot', 1);
@@ -161,6 +176,9 @@ class RechercheAppController extends Controller
         ]);
     }
 
+    /**
+     * Supprime une entrée de l'historique appartenant au membre connecté (`404 ERR_NOT_FOUND` si inexistante ou d'un autre membre).
+     */
     public function supprimerHistorique(string $id, Request $request): Response|JsonResponse
     {
         $user = $request->user();
@@ -183,8 +201,13 @@ class RechercheAppController extends Controller
         return response()->noContent();
     }
 
+    /**
+     * Lance une recherche fédérée sur la bibliothèque locale et tous les pairs `en_ligne` (`POST /app/recherches-reseau`, story V15).
+     * Choix technique : vérifie le format UUID v4, rejette les doublons en cache (`409 ERR_ALREADY_EXISTS`), stocke l'état 15 min et dispatche un job parallèle par pair.
+     */
     public function lancerRechercheReseau(Request $request, BabelService $babelService): JsonResponse
     {
+        // Valide strictement l'UUID v4 fourni par Angular (qui s'est déjà abonné au canal WebSocket avant l'appel POST)
         $identifiant = $request->input('identifiant');
         if (
             ! is_string($identifiant)
@@ -201,6 +224,7 @@ class RechercheAppController extends Controller
             ], 422);
         }
 
+        // Refuse la réutilisation d'un identifiant de recherche encore actif en cache (protection anti-collision)
         $cacheKey = "recherche_reseau:{$identifiant}";
         if (Cache::has($cacheKey)) {
             return response()->json([
@@ -289,6 +313,7 @@ class RechercheAppController extends Controller
             ]);
         }
 
+        // Sépare les pairs joignables (`en_ligne` avec URL API) des pairs absents/hors ligne qui ne seront pas interrogés
         $pairs = Bibliotheque::where('est_locale', false)->get();
         $pairsEnLigne = $pairs->filter(fn (Bibliotheque $p) => $p->etat === 'en_ligne' && ! empty($p->url_api))->values();
         $interroges = $pairsEnLigne->pluck('identifiant')->values()->all();
@@ -314,11 +339,14 @@ class RechercheAppController extends Controller
             'lancee_le' => now()->toIso8601String(),
         ];
 
+        // Persiste l'état initial en cache (TTL 15 min) avant de dispatcher les jobs pour éviter toute course critique (race condition)
         Cache::put($cacheKey, $etat, now()->addMinutes(15));
 
         if (count($pairsEnLigne) === 0) {
+            // Aucun pair à interroger : diffuse immédiatement l'événement de fin sur le canal Reverb
             RechercheReseauTerminee::dispatch($identifiant, 0, 0, $absents);
         } else {
+            // Déploie un job asynchrone indépendant par pair pour une interrogation parallèle avec timeout 2s
             foreach ($pairsEnLigne as $pair) {
                 InterrogerPairRechercheJob::dispatch($identifiant, $pair->id, $texteNormalise, $mode);
             }
@@ -339,6 +367,9 @@ class RechercheAppController extends Controller
         ], 202);
     }
 
+    /**
+     * Retourne l'instantané courant d'une recherche réseau depuis le cache (solution de repli par polling si le WebSocket est coupé).
+     */
     public function etatRechercheReseau(string $identifiant): JsonResponse
     {
         $etat = Cache::get("recherche_reseau:{$identifiant}");

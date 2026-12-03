@@ -2,6 +2,12 @@
 
 declare(strict_types=1);
 
+/**
+ * Job asynchrone de conversion des adresses importées depuis une autre bibliothèque Babel (story M12).
+ * Comme chaque bibliothèque a sa propre `BABEL_KEY`, une même adresse désigne deux textes différents d'une bibliothèque à l'autre.
+ * Point clé oral : lit les textes d'origine par lots de 50 via `POST {url_api}/lectures` puis recalcule l'adresse locale exacte via `chercher($texte, 'page')`.
+ */
+
 namespace App\Jobs;
 
 use App\Models\Annotation;
@@ -14,6 +20,9 @@ use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 
+/**
+ * Traduit en tâche de fond les marque-pages, pages de collections et annotations marqués `a_convertir = true` pour un utilisateur.
+ */
 class ConvertirAdressesImporteesJob implements ShouldQueue
 {
     use Queueable;
@@ -22,14 +31,22 @@ class ConvertirAdressesImporteesJob implements ShouldQueue
 
     public int $timeout = 60;
 
+    /**
+     * @param  int  $userId  Identifiant du membre dont les adresses importées doivent être converties.
+     */
     public function __construct(
         public readonly int $userId,
     ) {}
 
+    /**
+     * Regroupe les adresses étrangères par bibliothèque d'origine, interroge `POST /lectures` par lots de 50 et met à jour la base locale.
+     * Choix technique : gère aussi la déduplication des marque-pages en cas de collision avec un marque-page local déjà existant.
+     */
     public function handle(BabelService $babelService): void
     {
         $biblioLocale = (string) config('babel_app.identifiant');
 
+        // Mémorise l'horodatage de tentative pour l'endpoint de suivi `GET /api/v1/app/moi/import`
         Cache::put(
             "import_derniere_tentative:{$this->userId}",
             now()->toIso8601String(),
@@ -70,6 +87,7 @@ class ConvertirAdressesImporteesJob implements ShouldQueue
             $baseUrl = rtrim((string) $pair->url_api, '/');
             $adressesUniques = array_keys($adressesMap);
 
+            // Découpe en lots de 50 adresses (taille maximale autorisée par le contrat sur `POST /api/v1/lectures`)
             foreach (array_chunk($adressesUniques, 50) as $lot) {
                 try {
                     $response = Http::connectTimeout(2)
@@ -102,6 +120,7 @@ class ConvertirAdressesImporteesJob implements ShouldQueue
                         $ancienneAdresse = $item['adresse'];
                         $texte = $item['texte'];
 
+                        // Calcule l'adresse équivalente dans NOTRE bibliothèque grâce au mode `page` (3 200 caractères exacts)
                         try {
                             $nouvelleAdresse = $babelService->chercher($texte, 'page');
                         } catch (\Throwable) {

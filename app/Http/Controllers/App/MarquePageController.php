@@ -2,6 +2,12 @@
 
 declare(strict_types=1);
 
+/**
+ * Contrôleur de la Porte application gérant le CRUD des marque-pages d'un membre (`/app/moi/marque-pages`, stories M2, M3, M13).
+ * Associe chaque adresse à sa bibliothèque d'origine et stocke `empreinte_livre` (adresse sans `:page`) pour faciliter les regroupements.
+ * Point clé oral : protège contre les doublons via `409 ERR_ALREADY_EXISTS` (en complément de l'index unique SQL `(user_id, bibliotheque, adresse)`).
+ */
+
 namespace App\Http\Controllers\App;
 
 use App\Http\Controllers\Controller;
@@ -12,8 +18,14 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Validator;
 
+/**
+ * Gère la liste paginée, l'ajout, le renommage et la suppression des marque-pages du membre authentifié.
+ */
 class MarquePageController extends Controller
 {
+    /**
+     * Liste par lots (1..50) les marque-pages du membre connecté, du plus récent au plus ancien.
+     */
     public function lister(Request $request): JsonResponse
     {
         $lot = $request->query('lot', 1);
@@ -72,6 +84,9 @@ class MarquePageController extends Controller
         ]);
     }
 
+    /**
+     * Enregistre un nouveau marque-page (`HTTP 201`) après validation de l'adresse locale (F5) et contrôle anti-doublon (`HTTP 409`).
+     */
     public function creer(Request $request, BabelService $babelService): JsonResponse
     {
         $validator = Validator::make($request->all(), [
@@ -144,6 +159,9 @@ class MarquePageController extends Controller
         ], 201);
     }
 
+    /**
+     * Met à jour le titre facultatif d'un marque-page appartenant au membre (`404` si introuvable ou propriété d'un autre membre).
+     */
     public function modifier(string $id, Request $request): JsonResponse
     {
         $user = $request->user();
@@ -193,6 +211,9 @@ class MarquePageController extends Controller
         ]);
     }
 
+    /**
+     * Supprime définitivement un marque-page du membre (`HTTP 204`).
+     */
     public function supprimer(string $id, Request $request): Response|JsonResponse
     {
         $user = $request->user();

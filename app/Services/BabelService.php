@@ -2,6 +2,12 @@
 
 declare(strict_types=1);
 
+/**
+ * Service métier central encapsulant le moteur mathématique `but-mmi-beziers/babel-moteur` (F1 à F8).
+ * Centralise la normalisation des textes, la génération uniforme de pages aléatoires, la modération et le calcul des scores.
+ * Point clé oral : utilise l'extension PHP `gmp` car la bibliothèque contient 29^3200 pages, bien au-delà des entiers 64 bits.
+ */
+
 namespace App\Services;
 
 use App\Models\MarquePage;
@@ -12,19 +18,30 @@ use Babel\Moteur\Interne\Adresse;
 use Babel\Moteur\Interne\Constantes;
 use Babel\Moteur\Moteur;
 
+/**
+ * Façade métier autour du moteur cryptographique de la Bibliothèque de Babel.
+ * Injecte `Moteur` en propriété readonly pour garantir une instance immuable configurée avec `BABEL_KEY`.
+ */
 class BabelService
 {
+    /** Cache mémoire local pour éviter de recalculer la conversion base 36 du dernier hexagone à chaque appel. */
     private ?string $dernierHexagoneCache = null;
 
+    /**
+     * Injecte le moteur Babel (résolu automatiquement par le conteneur Laravel à partir de `config/babel.php`).
+     */
     public function __construct(
         public readonly Moteur $moteur,
-    ) {}
+    ) {
+    }
 
     /**
-     * F3 : Normaliser un texte selon les règles de Babel.
+     * F3 : Normalise un texte utilisateur vers l'alphabet strict de Babel (29 caractères : a-z, espace, virgule, point).
+     * Choix technique : en mode `page`, on conserve les espaces multiples et de bord pour ne pas altérer les 3 200 caractères exacts.
      */
     public function normaliser(string $texte, string $mode): string
     {
+        // Développe d'abord les ligatures françaises avant le passage en minuscules UTF-8
         $remplacementsLigatures = [
             'œ' => 'oe',
             'æ' => 'ae',
@@ -34,6 +51,7 @@ class BabelService
         $texte = strtr($texte, $remplacementsLigatures);
         $texte = mb_strtolower($texte, 'UTF-8');
 
+        // Supprime les accents et cédilles via ICU (Transliterator) avec repli iconv si l'extension intl manque
         $transliterator = \Transliterator::create('NFD; [:Nonspacing Mark:] Remove; NFC');
         if ($transliterator !== null) {
             $translit = $transliterator->transliterate($texte);
@@ -62,7 +80,8 @@ class BabelService
     }
 
     /**
-     * Calcul exact du dernier hexagone avec GMP : (29^3200 - 1) / (4*5*32*410) en base 36.
+     * Retourne l'identifiant en base 36 du dernier hexagone existant : floor((29^3200 - 1) / (4*5*32*410)).
+     * Choix technique : calcul en précision arbitraire via GMP et mémoïsé en mémoire (chaîne de 3 004 caractères).
      */
     public function dernierHexagone(): string
     {
@@ -77,7 +96,8 @@ class BabelService
     }
 
     /**
-     * F7 : Tirage uniforme aléatoire sur 0 .. 29^3200 - 1 avec GMP et random_bytes().
+     * F7 : Tire uniformément au hasard une adresse valide parmi les 29^3200 pages possibles de la bibliothèque.
+     * Choix technique : méthode de rejet avec `random_bytes()` (CSPRNG) + GMP pour éviter tout biais modulo.
      */
     public function auHasard(): string
     {
@@ -85,6 +105,7 @@ class BabelService
         $n = $constantes->n;
         $octets = 1944;
 
+        // Tirage par rejet sur 15 546 bits jusqu'à obtenir un entier strictement inférieur à 29^3200
         do {
             $bytes = random_bytes($octets);
             // Masque des deux bits de poids fort (15546 bits au total = 1943 * 8 + 2)
@@ -96,7 +117,8 @@ class BabelService
     }
 
     /**
-     * F5 : Valider une adresse complète de page. Lève ErreurMoteur si invalide.
+     * F5 : Valide la syntaxe et les bornes d'une adresse complète de page.
+     * Choix technique : délègue au moteur afin de lever `ErreurMoteur`, automatiquement traduite en 404 ou 422 dans `bootstrap/app.php`.
      *
      * @throws ErreurMoteur
      */
@@ -106,7 +128,7 @@ class BabelService
     }
 
     /**
-     * F1 : Lire le texte d'une page à l'adresse indiquée.
+     * F1 : Génère déterministement le texte de 3 200 caractères d'une page à partir de son adresse et de `BABEL_KEY`.
      *
      * @throws ErreurMoteur
      */
@@ -116,7 +138,8 @@ class BabelService
     }
 
     /**
-     * F2 : Chercher un texte dans un mode donné.
+     * F2 : Calcule l'adresse d'une page contenant le texte normalisé selon le mode (`exact`, `bruit` ou `page`).
+     * Choix technique : opération inverse cryptographique (bijection), aucun stockage des pages en base de données.
      *
      * @throws ErreurMoteur
      */
@@ -126,7 +149,8 @@ class BabelService
     }
 
     /**
-     * F8 : Empreinte de la clé du moteur (64 hex minuscules).
+     * F8 : Retourne l'empreinte SHA-256 (64 hexadécimaux) de `BABEL_KEY` sans jamais exposer la clé secrète.
+     * Sert aux pairs du réseau pour détecter si la clé d'une bibliothèque a changé (story A9).
      */
     public function empreinte(): string
     {
@@ -134,7 +158,8 @@ class BabelService
     }
 
     /**
-     * Vérifie si un texte contient l'un des textes bannis appliqués.
+     * Vérifie si un texte de page contient au moins un texte banni au statut `applique` (stories A6/A7).
+     * Utilisé pour filtrer les pages populaires, collections publiques et liens courts sans bloquer la lecture directe.
      */
     public function estBannie(string $texte): bool
     {
@@ -149,7 +174,8 @@ class BabelService
     }
 
     /**
-     * Calcule le score anonyme d'une page (votes + marque-pages).
+     * Calcule le score de popularité anonyme d'une page (somme des votes +1/-1 et nombre de marque-pages).
+     * Choix technique : agrégation côté SQL (`sum` et `count`) pour limiter les données chargées en mémoire.
      */
     public function scorePage(string $bibliotheque, string $adresse): int
     {

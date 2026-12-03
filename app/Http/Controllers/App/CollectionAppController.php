@@ -2,6 +2,12 @@
 
 declare(strict_types=1);
 
+/**
+ * Contrôleur de la Porte application pour la gestion complète des collections d'un membre (`/app/moi/collections`, stories M4, M5).
+ * Gère le CRUD des collections ainsi que l'insertion, le réordonnancement atomique et le retrait des pages qu'elles contiennent.
+ * Point clé oral : utilise des transactions SQL (`DB::transaction`) pour garantir l'intégrité des positions lors du réordonnancement et de la suppression.
+ */
+
 namespace App\Http\Controllers\App;
 
 use App\Http\Controllers\Controller;
@@ -14,8 +20,14 @@ use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
+/**
+ * Expose toutes les opérations de gestion des collections personnelles et de leurs pages ordonnées.
+ */
 class CollectionAppController extends Controller
 {
+    /**
+     * Liste par lots les collections du membre connecté avec `withCount('pages')` pour éviter les requêtes N+1.
+     */
     public function lister(Request $request): JsonResponse
     {
         $lot = $request->query('lot', 1);
@@ -76,6 +88,9 @@ class CollectionAppController extends Controller
         ]);
     }
 
+    /**
+     * Crée une nouvelle collection (publique ou privée) en garantissant `description = ""` si vide (`HTTP 201`).
+     */
     public function creer(Request $request): JsonResponse
     {
         $validator = Validator::make($request->all(), [
@@ -120,6 +135,9 @@ class CollectionAppController extends Controller
         ], 201);
     }
 
+    /**
+     * Affiche le détail complet d'une collection du membre avec l'indicateur `masquee` calculé par page.
+     */
     public function afficher(string $id, Request $request, BabelService $babelService): JsonResponse
     {
         $user = $request->user();
@@ -140,6 +158,9 @@ class CollectionAppController extends Controller
         return response()->json($this->formaterMaCollection($collection, $babelService));
     }
 
+    /**
+     * Modifie le nom, la description ou la visibilité (`est_publique`) d'une collection du membre (`PATCH`).
+     */
     public function modifier(string $id, Request $request): JsonResponse
     {
         $user = $request->user();
@@ -201,6 +222,9 @@ class CollectionAppController extends Controller
         ]);
     }
 
+    /**
+     * Supprime une collection du membre et ses pages associées par cascade (`HTTP 204`).
+     */
     public function supprimer(string $id, Request $request): Response|JsonResponse
     {
         $user = $request->user();
@@ -223,6 +247,9 @@ class CollectionAppController extends Controller
         return response()->noContent();
     }
 
+    /**
+     * Insère une page à la fin ou à une position précise en décalant automatiquement les positions suivantes.
+     */
     public function ajouterPage(string $id, Request $request, BabelService $babelService): JsonResponse
     {
         $user = $request->user();
@@ -282,6 +309,10 @@ class CollectionAppController extends Controller
         return response()->json($this->formaterMaCollection($collection, $babelService));
     }
 
+    /**
+     * Remplace et réordonne intégralement les pages de la collection dans une transaction SQL (`PUT /pages`).
+     * Choix technique : `DB::transaction` assure qu'une erreur en cours de réécriture ne laisse jamais la collection vide ou incohérente.
+     */
     public function ordonnerPages(string $id, Request $request, BabelService $babelService): JsonResponse
     {
         $user = $request->user();
@@ -332,6 +363,9 @@ class CollectionAppController extends Controller
         return response()->json($this->formaterMaCollection($collection, $babelService));
     }
 
+    /**
+     * Retire une page à sa position donnée et décrémente les positions suivantes dans une transaction SQL pour éviter les trous.
+     */
     public function retirerPage(string $id, int $position, Request $request, BabelService $babelService): JsonResponse
     {
         $user = $request->user();
@@ -372,6 +406,9 @@ class CollectionAppController extends Controller
         return response()->json($this->formaterMaCollection($collection, $babelService));
     }
 
+    /**
+     * Formate une collection du membre en marquant chaque page locale contenant un texte banni (`masquee: true`).
+     */
     private function formaterMaCollection(Collection $collection, BabelService $babelService): array
     {
         $pages = $collection->pages()->orderBy('position')->get();

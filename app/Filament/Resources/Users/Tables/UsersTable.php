@@ -2,6 +2,12 @@
 
 declare(strict_types=1);
 
+/**
+ * Définition du tableau Filament des utilisateurs et de ses actions métier (story A2).
+ * Permet de filtrer par rôle/statut, suspendre/réactiver un compte et promouvoir un membre en administrateur.
+ * Point clé oral : la suspension appelle immédiatement `$record->tokens()->delete()` pour invalider instantanément les sessions API Sanctum en cours.
+ */
+
 namespace App\Filament\Resources\Users\Tables;
 
 use App\Models\User;
@@ -16,8 +22,14 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 
+/**
+ * Configure les colonnes, filtres et actions de modération de la table des utilisateurs.
+ */
 class UsersTable
 {
+    /**
+     * Construit le tableau Filament avec actions rapides `suspendre`, `reactiver` et `promouvoir_admin`.
+     */
     public static function configure(Table $table): Table
     {
         return $table
@@ -69,6 +81,7 @@ class UsersTable
                     ->requiresConfirmation()
                     ->visible(fn (User $record): bool => ! $record->suspendu)
                     ->action(function (User $record): void {
+                        // Passe le compte en suspendu ET révoque immédiatement tous ses jetons Bearer Sanctum actifs
                         $record->suspendu = true;
                         $record->save();
                         $record->tokens()->delete();

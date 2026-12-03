@@ -2,6 +2,12 @@
 
 declare(strict_types=1);
 
+/**
+ * Contrôleur de la Porte application (`GET /api/v1/app/infos`, stories V20 et A8).
+ * Fournit au front-end Angular, dès son démarrage, toutes les constantes mathématiques, limites, réglages dynamiques et paramètres WebSocket Reverb.
+ * Point clé oral : renvoie `constantes.dernier_hexagone` (pour le calcul F6 côté navigateur en BigInt) et `temps_reel` (protocole Pusher/Reverb).
+ */
+
 namespace App\Http\Controllers\App;
 
 use App\Http\Controllers\Controller;
@@ -9,10 +15,18 @@ use App\Services\BabelService;
 use App\Services\ParametresBibliothequeService;
 use Illuminate\Http\JsonResponse;
 
+/**
+ * Contrôleur invocable délivrant la configuration complète de la bibliothèque à l'application Angular.
+ */
 class InfosController extends Controller
 {
+    /**
+     * Retourne l'identité, les constantes du moteur, les limites métier, le statut des inscriptions et la config WebSocket Reverb.
+     * Choix technique : lit `temps_reel` depuis `config/broadcasting.php` (jamais `env()` directement pour rester compatible avec `config:cache`).
+     */
     public function __invoke(BabelService $babelService, ParametresBibliothequeService $parametres): JsonResponse
     {
+        // Expose uniquement la clé publique Reverb (jamais le secret) pour permettre la connexion Laravel Echo / pusher-js côté Angular
         $reverbKey = config('broadcasting.connections.reverb.key');
         $reverbHost = config('broadcasting.connections.reverb.options.host');
         $reverbPort = (int) config('broadcasting.connections.reverb.options.port', 8080);

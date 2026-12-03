@@ -2,6 +2,12 @@
 
 declare(strict_types=1);
 
+/**
+ * Contrôleur de la Porte application dédié à la lecture enrichie de pages, au tirage aléatoire et aux votes (`/app/hasard`, `/app/pages/{adresse}`, stories V1, V9, V14, M7).
+ * Combine le texte calculé par le moteur (F1/F7) avec les métadonnées sociales stockées en base (score, vote, marque-page, annotations visibles).
+ * Point clé oral : les routes publiques acceptent un jeton Sanctum optionnel (`auth('sanctum')->user()`) pour personnaliser `mon_vote`, `marque_page` et la visibilité des annotations.
+ */
+
 namespace App\Http\Controllers\App;
 
 use App\Http\Controllers\Controller;
@@ -12,8 +18,14 @@ use App\Services\BabelService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
+/**
+ * Sert les pages enrichies (lecture, hasard) et la gestion des votes membres (+1 / -1).
+ */
 class PageAppController extends Controller
 {
+    /**
+     * Tire une page uniforme au hasard (F7 via GMP) et la renvoie au format enrichi `PageLue` (story V9).
+     */
     public function hasard(Request $request, BabelService $babelService): JsonResponse
     {
         $adresse = $babelService->auHasard();
@@ -21,6 +33,9 @@ class PageAppController extends Controller
         return $this->formaterPageLue($adresse, $request, $babelService);
     }
 
+    /**
+     * Valide l'adresse (F5) puis renvoie la page de 3 200 caractères accompagnée de son score et de ses annotations (stories V1, V14).
+     */
     public function lirePage(string $adresse, Request $request, BabelService $babelService): JsonResponse
     {
         $babelService->validerAdresse($adresse);
@@ -28,12 +43,16 @@ class PageAppController extends Controller
         return $this->formaterPageLue($adresse, $request, $babelService);
     }
 
+    /**
+     * Enregistre ou met à jour le vote (+1 ou -1) du membre connecté sur une page et renvoie le nouveau score (story M7).
+     * Choix technique : `updateOrCreate` sur `(user_id, bibliotheque, adresse)` rend le `PUT` strictement idempotent.
+     */
     public function voter(string $adresse, Request $request, BabelService $babelService): JsonResponse
     {
         $babelService->validerAdresse($adresse);
 
         $valeur = $request->input('valeur');
-        if (! in_array($valeur, [1, -1], true)) {
+        if (!in_array($valeur, [1, -1], true)) {
             return response()->json([
                 'erreurs' => [
                     [
@@ -67,6 +86,9 @@ class PageAppController extends Controller
         ]);
     }
 
+    /**
+     * Supprime le vote du membre connecté sur cette page et recalcule le score global (`DELETE /app/pages/{adresse}/vote`).
+     */
     public function annulerVote(string $adresse, Request $request, BabelService $babelService): JsonResponse
     {
         $babelService->validerAdresse($adresse);
@@ -87,6 +109,9 @@ class PageAppController extends Controller
         ]);
     }
 
+    /**
+     * Assemble la réponse `PageLue` : texte moteur, adresse du livre, contexte utilisateur optionnel et annotations filtrées.
+     */
     private function formaterPageLue(string $adresse, Request $request, BabelService $babelService): JsonResponse
     {
         $texte = $babelService->lire($adresse);
@@ -123,7 +148,7 @@ class PageAppController extends Controller
 
         $score = $babelService->scorePage($biblio, $adresse);
 
-        // Annotations : publiques non masquées + annotations de l'utilisateur connecté
+        // Annotations : un visiteur ne voit que les publiques non masquées ; un membre connecté voit en plus toutes ses propres annotations (même privées ou masquées).
         $query = Annotation::where('bibliotheque', $biblio)
             ->where('adresse', $adresse)
             ->with(['user']);

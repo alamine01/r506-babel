@@ -2,6 +2,12 @@
 
 declare(strict_types=1);
 
+/**
+ * Contrôleur de la Porte réseau pour la recherche distante (`POST /api/v1/recherches`, story B2).
+ * Appelé par les bibliothèques pairs lors d'une recherche fédérée sur tout le réseau.
+ * Point clé oral : applique toujours la normalisation F3 côté serveur avant d'appeler le moteur, même si la requête provient d'un pair.
+ */
+
 namespace App\Http\Controllers\PorteReseau;
 
 use App\Http\Controllers\Controller;
@@ -9,8 +15,15 @@ use App\Services\BabelService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
+/**
+ * Traite les demandes de recherche envoyées par d'autres bibliothèques du réseau.
+ */
 class RechercheReseauController extends Controller
 {
+    /**
+     * Valide le mode, normalise le texte (F3), vérifie la longueur (3 200 caractères max ou exact en mode `page`) puis calcule l'adresse (F2).
+     * Choix technique : valide explicitement avant le moteur pour garantir les codes contractuels (`ERR_UNKNOWN_MODE`, `ERR_EMPTY_QUERY`, `ERR_INVALID_PAGE_LENGTH`, `ERR_TEXT_TOO_LONG`).
+     */
     public function chercher(Request $request, BabelService $babelService): JsonResponse
     {
         $mode = $request->input('mode');

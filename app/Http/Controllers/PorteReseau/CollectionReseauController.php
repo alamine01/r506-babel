@@ -2,6 +2,12 @@
 
 declare(strict_types=1);
 
+/**
+ * Contrôleur de la Porte réseau exposant les collections publiques (`GET /api/v1/collections` et `/{id}`, story B3).
+ * Permet aux pairs (et au contrôleur d'application local) de parcourir les sélections partagées par les membres.
+ * Point clé oral : filtre strictement les collections privées/masquées et retire dynamiquement toute page contenant un texte banni.
+ */
+
 namespace App\Http\Controllers\PorteReseau;
 
 use App\Http\Controllers\Controller;
@@ -10,8 +16,15 @@ use App\Services\BabelService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
+/**
+ * Expose les collections publiques non masquées en lecture seule avec pagination standard (`lot` / `taille`).
+ */
 class CollectionReseauController extends Controller
 {
+    /**
+     * Liste par lots (1..50) les collections publiques visibles avec leur nombre de pages non bannies.
+     * Choix technique : utilise `with(['pages'])` (eager loading) pour éviter le problème de requêtes N+1.
+     */
     public function lister(Request $request, BabelService $babelService): JsonResponse
     {
         $lot = $request->query('lot', 1);
@@ -44,6 +57,7 @@ class CollectionReseauController extends Controller
         $lotInt = (int) $lot;
         $tailleInt = (int) $taille;
 
+        // Ne conserve que les collections explicitement publiques et non masquées par la modération
         $query = Collection::where('est_publique', true)
             ->where('masquee', false)
             ->with(['pages']);
@@ -82,6 +96,10 @@ class CollectionReseauController extends Controller
         ]);
     }
 
+    /**
+     * Affiche le détail d'une collection publique et la liste ordonnée de ses pages visibles.
+     * Choix technique : renvoie 404 (et jamais 403) si la collection est privée ou masquée, pour ne pas révéler son existence.
+     */
     public function afficher(string $id, BabelService $babelService): JsonResponse
     {
         $collection = Collection::where('id', $id)

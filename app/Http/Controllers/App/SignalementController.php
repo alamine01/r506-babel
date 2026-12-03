@@ -2,6 +2,12 @@
 
 declare(strict_types=1);
 
+/**
+ * Contrôleur de la Porte application pour le signalement de contenus publics (`/app/signalements` et `/app/moi/signalements`, stories V17, V18).
+ * Alimente la file de modération traitée par les administrateurs dans le back-office Filament (`SignalementResource`, story A4).
+ * Point clé oral : route publique ouverte aux visiteurs (`user_id = null`) comme aux membres, avec vérification d'existence de la cible (`404` sinon).
+ */
+
 namespace App\Http\Controllers\App;
 
 use App\Http\Controllers\Controller;
@@ -13,8 +19,15 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
+/**
+ * Enregistre les signalements (annotation, collection ou lien court) et permet aux membres de suivre leur statut.
+ */
 class SignalementController extends Controller
 {
+    /**
+     * Enregistre un signalement au statut `en_attente` (`HTTP 201`) après contrôle du type de cible et de son existence en base.
+     * Choix technique : pour `lien_court`, accepte indifféremment le `slug` ou l'`id` afin de rester tolérant vis-à-vis des clients.
+     */
     public function creer(Request $request): JsonResponse
     {
         $cible = $request->input('cible');
@@ -104,6 +117,9 @@ class SignalementController extends Controller
         ], 201);
     }
 
+    /**
+     * Liste par lots l'historique des signalements déposés par le membre connecté et leur état de traitement.
+     */
     public function listerMesSignalements(Request $request): JsonResponse
     {
         $lot = $request->query('lot', 1);

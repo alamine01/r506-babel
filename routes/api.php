@@ -1,5 +1,11 @@
 <?php
 
+/**
+ * Définition de toutes les routes REST de l'API (préfixe global `/api/v1`) selon le contrat OpenAPI 1.1.0.
+ * Sépare strictement la Porte réseau (`/api/v1/...`, inter-bibliothèques) et la Porte application (`/api/v1/app/...`, front-end Angular).
+ * Point clé oral : aucune regex `->where('adresse', ...)` sur `{adresse}` et déclaration de `/hasard` avant `/pages/{adresse}` pour éviter les 404 HTML.
+ */
+
 use App\Http\Controllers\App\AnnotationController;
 use App\Http\Controllers\App\AuthController;
 use App\Http\Controllers\App\BibliothequeController;
@@ -20,9 +26,11 @@ use App\Http\Controllers\PorteReseau\RechercheReseauController;
 use App\Http\Controllers\PorteReseau\TexteBanniController;
 use Illuminate\Support\Facades\Route;
 
+// Toutes les routes sont préfixées `/api/v1` et protégées par le RateLimiter `api` (60 req/min par IP, HTTP 429 contractuel)
 Route::prefix('v1')->middleware('throttle:api')->group(function () {
     // ==========================================
     // PORTE RÉSEAU (/api/v1/...)
+    // Ouverte en lecture aux pairs du réseau (sans compte). Seule `/textes-bannis` exige le jeton réseau Bearer.
     // ==========================================
     Route::get('/identite', IdentiteController::class);
     Route::get('/pages/{adresse}', [PageReseauController::class, 'lire']);
@@ -35,6 +43,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
 
     // ==========================================
     // PORTE APPLICATION (/api/v1/app/...)
+    // Consommée par le front-end Angular : routes publiques (acceptant un jeton Sanctum optionnel) et routes membres (`auth:sanctum`).
     // ==========================================
     Route::prefix('app')->group(function () {
         Route::get('/infos', InfosController::class);
@@ -57,7 +66,8 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             Route::delete('/moi', [AuthController::class, 'supprimerMoi']);
         });
 
-        // Pages : ATTENTION : /hasard doit être déclaré avant /pages/{adresse}
+        // Pages : `/hasard` est déclaré AVANT `/pages/{adresse}` pour ne jamais être capturé comme paramètre `{adresse}`.
+        // Aucune contrainte regex sur `{adresse}` afin que toute adresse mal formée atteigne le contrôleur et renvoie un JSON 422/404 conforme.
         Route::get('/hasard', [PageAppController::class, 'hasard']);
         Route::get('/pages/{adresse}', [PageAppController::class, 'lirePage']);
         Route::put('/pages/{adresse}/vote', [PageAppController::class, 'voter'])->middleware('auth:sanctum');

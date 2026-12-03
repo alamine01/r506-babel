@@ -2,6 +2,12 @@
 
 declare(strict_types=1);
 
+/**
+ * Tableau Filament de supervision des bibliothèques pairs du réseau (story A9).
+ * Affiche l'état (`en_ligne`/`hors_ligne`/`inconnu`), les échecs consécutifs, l'empreinte de clé et la date de changement de clé.
+ * Point clé oral : interdit la suppression de la bibliothèque locale (`est_locale = true`) afin de préserver l'intégrité de l'annuaire.
+ */
+
 namespace App\Filament\Resources\Bibliotheques\Tables;
 
 use App\Models\Bibliotheque;
@@ -14,8 +20,14 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 
+/**
+ * Configure les colonnes de suivi réseau et les actions d'édition/suppression des pairs.
+ */
 class BibliothequesTable
 {
+    /**
+     * Trie la bibliothèque locale en premier et colore les badges d'état et d'alerte de changement de clé.
+     */
     public static function configure(Table $table): Table
     {
         return $table

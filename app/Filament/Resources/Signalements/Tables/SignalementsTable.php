@@ -2,6 +2,12 @@
 
 declare(strict_types=1);
 
+/**
+ * Tableau Filament des signalements avec filtres par statut/cible et actions de modération en un clic (story A4).
+ * Permet de masquer le contenu signalé (`masquee`/`masque = true` + `statut = 'traite'`), de le rétablir ou de rejeter le signalement.
+ * Point clé oral : un `match` polymorphique cible proprement `Annotation`, `Collection` (colonne `masquee`) ou `LienCourt` (colonne `masque`).
+ */
+
 namespace App\Filament\Resources\Signalements\Tables;
 
 use App\Models\Annotation;
@@ -16,8 +22,14 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 
+/**
+ * Configure la liste modérable des signalements et les transitions d'état des contenus visés.
+ */
 class SignalementsTable
 {
+    /**
+     * Définit les colonnes, filtres (`statut`, `cible_type`) et actions (`masquer_et_traiter`, `retablir`, `rejeter`).
+     */
     public static function configure(Table $table): Table
     {
         return $table
@@ -125,6 +137,9 @@ class SignalementsTable
             ]);
     }
 
+    /**
+     * Applique le masquage ou le rétablissement sur la table cible en fonction du type polymorphique (`cible_type`).
+     */
     private static function definirMasquageCible(Signalement $record, bool $masque): void
     {
         match ($record->cible_type) {

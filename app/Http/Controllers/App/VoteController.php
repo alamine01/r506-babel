@@ -2,6 +2,12 @@
 
 declare(strict_types=1);
 
+/**
+ * Contrôleur de la Porte application exposant l'historique des votes du membre connecté (`GET /api/v1/app/moi/votes`, story M7).
+ * Complète les endpoints `PUT`/`DELETE /app/pages/{adresse}/vote` situés dans `PageAppController`.
+ * Point clé oral : applique la pagination contractuelle (`lot >= 1`, `taille 1..50`) et renvoie uniquement les votes du membre authentifié.
+ */
+
 namespace App\Http\Controllers\App;
 
 use App\Http\Controllers\Controller;
@@ -9,8 +15,14 @@ use App\Models\Vote;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
+/**
+ * Permet à un membre de consulter la liste paginée de ses votes (+1 / -1).
+ */
 class VoteController extends Controller
 {
+    /**
+     * Retourne un lot paginé des votes émis par le membre connecté, classés du plus récent au plus ancien.
+     */
     public function listerMesVotes(Request $request): JsonResponse
     {
         $lot = $request->query('lot', 1);

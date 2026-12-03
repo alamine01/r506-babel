@@ -2,6 +2,12 @@
 
 declare(strict_types=1);
 
+/**
+ * Contrôleur de la Porte application gérant le CRUD des annotations d'un membre (`/app/moi/annotations`, story M6).
+ * Permet d'attacher des notes privées ou publiques (max 2 000 caractères) à une page locale ou distante.
+ * Point clé oral : l'isolation par `user_id` renvoie toujours `404 ERR_NOT_FOUND` (jamais `403`) si un membre tente d'accéder à l'annotation d'un autre.
+ */
+
 namespace App\Http\Controllers\App;
 
 use App\Http\Controllers\Controller;
@@ -12,8 +18,14 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Validator;
 
+/**
+ * Gère la consultation, la création, l'édition et la suppression des annotations du membre connecté.
+ */
 class AnnotationController extends Controller
 {
+    /**
+     * Liste par lots (1..50) les annotations du membre authentifié, publiques comme privées ou masquées.
+     */
     public function lister(Request $request): JsonResponse
     {
         $lot = $request->query('lot', 1);
@@ -79,6 +91,9 @@ class AnnotationController extends Controller
         ]);
     }
 
+    /**
+     * Crée une annotation (`HTTP 201`) après validation du contenu (1..2000 caractères) et de l'adresse locale (F5).
+     */
     public function creer(Request $request, BabelService $babelService): JsonResponse
     {
         $validator = Validator::make($request->all(), [
@@ -138,6 +153,9 @@ class AnnotationController extends Controller
         ], 201);
     }
 
+    /**
+     * Met à jour le contenu ou la visibilité (`est_publique`) d'une annotation appartenant au membre connecté.
+     */
     public function modifier(string $id, Request $request): JsonResponse
     {
         $user = $request->user();
@@ -200,6 +218,9 @@ class AnnotationController extends Controller
         ]);
     }
 
+    /**
+     * Supprime définitivement une annotation appartenant au membre connecté (`HTTP 204`).
+     */
     public function supprimer(string $id, Request $request): Response|JsonResponse
     {
         $user = $request->user();

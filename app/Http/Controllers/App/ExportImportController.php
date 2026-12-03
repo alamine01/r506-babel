@@ -2,6 +2,12 @@
 
 declare(strict_types=1);
 
+/**
+ * Contrôleur de la Porte application assurant la portabilité inter-bibliothèques des comptes (`GET /moi/export`, `POST`/`GET /moi/import`, stories M11 et M12).
+ * Produit et consomme le format commun `babel-export/v1` pour migrer un membre d'une bibliothèque Babel vers une autre.
+ * Point clé oral : les adresses issues d'une autre clé sont importées avec `a_convertir = true`, puis converties en tâche de fond par `ConvertirAdressesImporteesJob`.
+ */
+
 namespace App\Http\Controllers\App;
 
 use App\Http\Controllers\Controller;
@@ -19,8 +25,15 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
+/**
+ * Gère l'exportation JSON téléchargeable d'un compte membre et l'importation avec conversion asynchrone d'adresses.
+ */
 class ExportImportController extends Controller
 {
+    /**
+     * Génère et télécharge l'archive complète du membre au format contractuel `babel-export/v1` (story M11).
+     * Choix technique : ajoute l'en-tête `Content-Disposition: attachment` et charge les pages de collections via `with('pages')` pour éviter les N+1.
+     */
     public function exporter(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -116,6 +129,10 @@ class ExportImportController extends Controller
         ]);
     }
 
+    /**
+     * Importe un fichier `babel-export/v1`, fusionne les marque-pages déjà présents et lance la conversion des adresses étrangères (story M12).
+     * Choix technique : toute l'insertion se fait dans `DB::transaction` ; les collections importées sont forcées en privé (`est_publique = false`) par sécurité.
+     */
     public function importer(Request $request, BabelService $babelService): JsonResponse
     {
         $user = $request->user();
@@ -251,6 +268,7 @@ class ExportImportController extends Controller
             }
         });
 
+        // Déclenche le job asynchrone de traduction d'adresses uniquement si des éléments proviennent d'une autre bibliothèque
         if ($totalAConvertir > 0) {
             ConvertirAdressesImporteesJob::dispatch($user->id);
         }
@@ -266,6 +284,9 @@ class ExportImportController extends Controller
         ]);
     }
 
+    /**
+     * Indique combien d'adresses importées restent à convertir vers la clé locale ainsi que l'horodatage de la dernière tentative du job.
+     */
     public function etatImport(Request $request): JsonResponse
     {
         $user = $request->user();

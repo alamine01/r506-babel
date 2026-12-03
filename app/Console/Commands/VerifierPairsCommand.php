@@ -2,6 +2,12 @@
 
 declare(strict_types=1);
 
+/**
+ * Commande Artisan planifiée chaque minute (`babel:verifier-pairs`) pour surveiller l'état du réseau Babel (stories A7 et A9).
+ * Également déclenchable manuellement par l'administrateur depuis le bouton « Tester maintenant » dans Filament.
+ * Point clé oral : détecte les pannes (3 échecs => `hors_ligne`), les changements de clé (`cle_changee_le`) et synchronise les textes bannis avec `BABEL_NETWORK_TOKEN`.
+ */
+
 namespace App\Console\Commands;
 
 use App\Models\Bibliotheque;
@@ -10,12 +16,19 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 
+/**
+ * Sonde l'identité et relève les textes bannis de chaque bibliothèque pair configurée en base.
+ */
 class VerifierPairsCommand extends Command
 {
     protected $signature = 'babel:verifier-pairs';
 
     protected $description = 'Vérifie l\'identité et la disponibilité des bibliothèques pairs et relève leurs textes bannis.';
 
+    /**
+     * Parcourt tous les pairs distants : teste `GET /identite` (timeout 2s), met à jour leur statut/empreinte, puis collecte leurs textes bannis.
+     * Choix technique : ne bascule un pair en `hors_ligne` qu'après 3 échecs consécutifs pour tolérer les micro-coupures réseau.
+     */
     public function handle(): int
     {
         $pairs = Bibliotheque::where('est_locale', false)
@@ -54,6 +67,7 @@ class VerifierPairsCommand extends Command
                         $identiteOk = true;
                         $nouvelleEmpreinte = $data['empreinte_cle'];
 
+                        // Si le pair avait déjà une empreinte connue différente, signale un changement de clé (adresses existantes invalidées)
                         if ($pair->empreinte_cle !== null && $pair->empreinte_cle !== $nouvelleEmpreinte) {
                             $pair->cle_changee_le = now();
                         }
@@ -90,6 +104,9 @@ class VerifierPairsCommand extends Command
         return self::SUCCESS;
     }
 
+    /**
+     * Incrémente les échecs consécutifs et marque le pair `hors_ligne` dès le 3e échec d'affilée.
+     */
     private function enregistrerEchec(Bibliotheque $pair): void
     {
         $pair->echecs_consecutifs = ($pair->echecs_consecutifs ?? 0) + 1;
@@ -102,6 +119,9 @@ class VerifierPairsCommand extends Command
         $this->warn("Pair {$pair->identifiant} : échec ({$pair->echecs_consecutifs}).");
     }
 
+    /**
+     * Relève `GET /textes-bannis` avec le jeton réseau Bearer et insère les nouveaux bannissements en statut `en_attente` (validation humaine dans Filament, story A7).
+     */
     private function releverTextesBannis(Bibliotheque $pair, string $baseUrl, string $networkToken): void
     {
         try {

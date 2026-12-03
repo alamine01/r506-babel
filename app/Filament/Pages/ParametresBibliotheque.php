@@ -2,6 +2,12 @@
 
 declare(strict_types=1);
 
+/**
+ * Page dédiée du back-office Filament (`/admin/parametres-bibliotheque`, story A8).
+ * Permet à l'administrateur de modifier à chaud le nom, la description et l'ouverture des inscriptions de la bibliothèque.
+ * Point clé oral : délègue la persistance et l'invalidation du cache à `ParametresBibliothequeService` pour mettre à jour `/identite` et `/app/infos` instantanément.
+ */
+
 namespace App\Filament\Pages;
 
 use App\Services\ParametresBibliothequeService;
@@ -13,6 +19,9 @@ use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Schema;
 
+/**
+ * Formulaire Livewire/Filament de configuration générale de la bibliothèque locale.
+ */
 class ParametresBibliotheque extends Page
 {
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-cog-6-tooth';
@@ -30,6 +39,9 @@ class ParametresBibliotheque extends Page
      */
     public ?array $data = [];
 
+    /**
+     * Pré-remplit le formulaire avec les valeurs dynamiques actuelles (base ou repli `config/babel_app.php`).
+     */
     public function mount(ParametresBibliothequeService $parametres): void
     {
         $this->form->fill([
@@ -39,6 +51,9 @@ class ParametresBibliotheque extends Page
         ]);
     }
 
+    /**
+     * Déclare le schéma Filament v5 des champs modifiables (`nom`, `description`, `inscriptions_ouvertes`).
+     */
     public function form(Schema $schema): Schema
     {
         return $schema
@@ -58,6 +73,9 @@ class ParametresBibliotheque extends Page
             ->statePath('data');
     }
 
+    /**
+     * Enregistre les réglages en base, invalide le cache et affiche une notification de confirmation.
+     */
     public function enregistrer(ParametresBibliothequeService $parametres): void
     {
         $state = $this->form->getState();

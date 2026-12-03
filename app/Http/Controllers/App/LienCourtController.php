@@ -2,6 +2,12 @@
 
 declare(strict_types=1);
 
+/**
+ * Contrôleur de la Porte application pour la création, la résolution et la gestion des liens courts (`/app/liens-courts`, stories V11, V12).
+ * Permet de partager une page (avec passage optionnel à surligner), un livre entier ou une collection via un slug court de 7 caractères.
+ * Point clé oral : vérifie que le `passage` existe réellement dans la page (`422` sinon) et renvoie `410 ERR_SHORT_LINK_EXPIRED` lorsqu'un lien visiteur a expiré.
+ */
+
 namespace App\Http\Controllers\App;
 
 use App\Http\Controllers\Controller;
@@ -13,8 +19,15 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Str;
 
+/**
+ * Gère les liens courts publics (création/résolution) et privés (liste et suppression par le membre).
+ */
 class LienCourtController extends Controller
 {
+    /**
+     * Crée un lien court vers une adresse (page ou livre) ou une collection (`HTTP 201`, story V11).
+     * Choix technique : impose une expiration automatique pour les visiteurs (sans compte) et vérifie l'appartenance exacte du `passage` dans la page locale.
+     */
     public function creer(Request $request, BabelService $babelService): JsonResponse
     {
         $cible = $request->input('cible');
@@ -89,7 +102,7 @@ class LienCourtController extends Controller
                 ], 422);
             }
 
-            // Valider l'adresse si locale
+            // Valide l'adresse via le moteur si elle est locale, et contrôle que `passage` figure bien tel quel dans les 3 200 caractères
             if ($bibliotheque === config('babel_app.identifiant')) {
                 $adresseAValider = $niveau === 'livre' ? $adresse.':1' : $adresse;
                 $textePage = $babelService->lire($adresseAValider);
@@ -174,6 +187,10 @@ class LienCourtController extends Controller
         return response()->json($this->formaterLienCourt($lien), 201);
     }
 
+    /**
+     * Résout un slug court, incrémente son compteur de visites et renvoie la cible à ouvrir (`GET /app/liens-courts/{slug}`, story V12).
+     * Choix technique : renvoie `404` si inconnu/masqué, `410 Gone` si expiré, et filtre les pages bannies lorsqu'il s'agit d'une collection.
+     */
     public function ouvrir(string $slug, BabelService $babelService): JsonResponse
     {
         $lien = LienCourt::where('slug', $slug)->first();
@@ -262,6 +279,9 @@ class LienCourtController extends Controller
         ]);
     }
 
+    /**
+     * Liste par lots les liens courts créés par le membre connecté avec leur nombre de visites.
+     */
     public function listerMesLiens(Request $request): JsonResponse
     {
         $lot = $request->query('lot', 1);
@@ -313,6 +333,9 @@ class LienCourtController extends Controller
         ]);
     }
 
+    /**
+     * Supprime un lien court appartenant au membre connecté (`404` s'il appartient à un autre utilisateur).
+     */
     public function supprimerMonLien(string $slug, Request $request): Response|JsonResponse
     {
         $user = $request->user();
@@ -335,6 +358,9 @@ class LienCourtController extends Controller
         return response()->noContent();
     }
 
+    /**
+     * Formate un modèle `LienCourt` vers la structure JSON exacte attendue par le contrat OpenAPI.
+     */
     private function formaterLienCourt(LienCourt $lien): array
     {
         if ($lien->type_cible === 'adresse') {
