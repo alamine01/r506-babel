@@ -52,7 +52,7 @@ class PageAppController extends Controller
         $babelService->validerAdresse($adresse);
 
         $valeur = $request->input('valeur');
-        if (!in_array($valeur, [1, -1], true)) {
+        if (! in_array($valeur, [1, -1], true)) {
             return response()->json([
                 'erreurs' => [
                     [

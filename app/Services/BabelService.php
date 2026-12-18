@@ -32,8 +32,7 @@ class BabelService
      */
     public function __construct(
         public readonly Moteur $moteur,
-    ) {
-    }
+    ) {}
 
     /**
      * F3 : Normalise un texte utilisateur vers l'alphabet strict de Babel (29 caractères : a-z, espace, virgule, point).
